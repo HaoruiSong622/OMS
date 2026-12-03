@@ -318,32 +318,26 @@ def main():
                    ".length") == 3)
 
         # 操作列：内置 vs 普通 vs SSO
-        check("内置账户仅保留「修改账户」",
-              s.js("""var r=document.querySelector('tr[data-name="admin"]');
-                      return Array.from(r.querySelectorAll('.link-btn')).map(function(b){return b.innerText.trim();});""")
-              == ["修改账户"],
-              str(s.js("""var r=document.querySelector('tr[data-name="admin"]');
-                      return Array.from(r.querySelectorAll('.link-btn')).map(function(b){return b.innerText.trim();});""")))
-        for who in ["secadmin", "secauditor"]:
-            check(f"内置账户 {who} 隐藏重置密码与删除账户",
+        for who in ["admin", "secadmin", "secauditor"]:
+            check(f"内置账户 {who} 只提供查看详情",
                   s.js(f"""var r=document.querySelector('tr[data-name="{who}"]');
-                           return Array.from(r.querySelectorAll('.link-btn')).map(function(b){{return b.innerText.trim();}});""")
-                  == ["修改账户"])
+                           return !!r.querySelector('[data-act="view"]') &&
+                                  !r.querySelector('.row-actions .link-btn');"""))
         check("普通本地账户三个操作全部开启",
               s.js("""var r=document.querySelector('tr[data-name="zhangwei"]');
-                      return Array.from(r.querySelectorAll('.link-btn')).map(function(b){
+                      return Array.from(r.querySelectorAll('.row-actions .link-btn')).map(function(b){
                         return b.innerText.trim()+'/'+(b.disabled?'disabled':'enabled');});""")
               == ["修改账户/enabled", "重置密码/enabled", "删除账户/enabled"])
         check("SSO 账户「重置密码」存在但禁用（FR-ACC-006）",
               s.js("""var r=document.querySelector('tr[data-name="chenjing"]');
-                      var b=Array.from(r.querySelectorAll('.link-btn')).filter(function(x){
+                      var b=Array.from(r.querySelectorAll('.row-actions .link-btn')).filter(function(x){
                         return x.innerText.trim()==='重置密码';})[0];
                       return b ? (b.disabled?'disabled':'enabled') : 'absent';""") == "disabled")
 
         # 列取值域
-        check("状态列取值仅「已激活/已锁定」",
+        check("状态列取值为「已激活/待激活/已锁定」",
               set(s.texts("table.data tbody .badge-active, table.data tbody .badge-locked"))
-              <= {"已激活", "已锁定"})
+              <= {"已激活", "待激活", "已锁定"})
         check("认证类型列取值仅「本地认证/三方SSO认证」",
               set(s.texts("table.data tbody .badge-plain")) <= {"本地认证", "三方SSO认证"})
         check("在线状态列取值仅「在线/离线」",
@@ -374,6 +368,14 @@ def main():
 
         # ---------- 9. 筛选（FR-ACC-003） ----------
         print("\n[9] 账户管理：筛选")
+        s.click('[data-act="view"][data-name="zhangwei"]')
+        check("系统管理员可查看账户只读详情与完整邮箱",
+              s.js("return document.getElementById('drawerTitle').innerText.trim()") == "账户详情"
+              and s.texts("#drawerBody dt") == ["账户名", "状态", "认证类型", "用户组名称",
+                                               "已绑定角色", "已关联资源组", "最近登录时间", "邮箱", "备注信息"]
+              and s.texts("#drawerBody dd")[6:] == ["2026-10-13 10:12:30", "zhangwei@example.com", "—"]
+              and s.texts("#drawerSubmit") == ["关闭"])
+        s.click("#drawerSubmit")
         s.js("var e=document.getElementById('fstatus');e.value='locked';"
              "e.dispatchEvent(new Event('change',{bubbles:true}));"); time.sleep(0.3)
         check("按状态筛选=已锁定",
@@ -429,6 +431,22 @@ def main():
         check("页脚显示已选数量",
               "已选 2 个" in s.js("return document.querySelector('.table-foot').innerText"))
         s.shot("20-account-multi-select.png")
+
+        # 模拟列表中的选中账号在确认删除前变成受保护账号。
+        s.js("""var c=document.querySelector('tr[data-name="secadmin"] .row-check');
+                c.disabled=false;
+                c.click();""")
+        s.click("#btnBatchDelete")
+        s.click("#modalConfirm")
+        check("包含受保护账号时整批拒绝，保留原有勾选",
+              s.js("""return document.getElementById('modalTitle').innerText.trim() === '整批删除已拒绝'
+                        && document.getElementById('modalBody').innerText.includes('secadmin')
+                        && document.querySelectorAll('table.data tbody tr').length === 8
+                        && document.querySelectorAll('table.data tbody .row-check:checked').length === 3;"""))
+        s.click("#modalConfirm")
+        s.click('tr[data-name="secadmin"] .row-check')
+        check("用户可只取消勾选不可删除的账号",
+              s.js("return document.getElementById('batchCount').innerText.trim()") == "（2）")
 
         # 全选（只作用于可选账户）
         s.js("document.getElementById('checkAll').click();"); time.sleep(0.4)
@@ -726,7 +744,10 @@ def main():
         s.click("#drawerSubmit")
         errs = s.js("""return Array.from(document.querySelectorAll('#drawerBody .f-field.has-error .f-error'))
                         .map(function(e){return e.innerText.trim();});""")
-        check("空表单提交触发 5 项必填校验", len(errs) == 5, str(errs))
+        check("空表单只触发 4 项必填校验，邮箱为选填",
+              len(errs) == 4 and s.js("""return !document.querySelector('[data-field="fEmail"] .req')
+                && !document.querySelector('[data-field="fEmail"]').classList.contains('has-error');"""),
+              str(errs))
         check("抽屉未关闭", not s.js("return document.getElementById('drawer').hidden"))
 
         # 密码不一致
@@ -741,17 +762,18 @@ def main():
         check("两次密码不一致被拦截", "两次输入的密码不一致" in errs2, str(errs2))
         check("邮箱格式错误被拦截", "邮箱格式不正确" in errs2, str(errs2))
 
-        # 成功创建
+        # 邮箱清空后仍可成功创建
         s.js("document.getElementById('fPwd2').value='Abcd1234!';"
-             "document.getElementById('fEmail').value='testuser@example.com';")
+             "document.getElementById('fEmail').value='';")
         s.click("#drawerSubmit"); time.sleep(0.4)
         check("创建后抽屉关闭", s.js("return document.getElementById('drawer').hidden"))
         check("创建后列表新增该账户",
               "testuser" in s.texts("table.data tbody tr td:nth-child(2) b"))
-        check("新建账户状态为「已锁定」（须由安全管理员激活）",
+        check("未填写的邮箱显示为空值占位符",
+              s.js("return document.querySelector('tr[data-name=testuser] .col-email').textContent.trim();") == "—")
+        check("新建账户显示「待激活」，与「已锁定」区分",
               s.js("""var r=document.querySelector('tr[data-name="testuser"]');
-                      return r && r.querySelector('.badge-locked') ? 'locked' : 'not-locked';""") == "locked",
-              "需求已将「待激活」并入锁定状态")
+                      return r && r.querySelector('.badge-warn').textContent.trim();""") == "待激活")
         check("新建账户备注为空值",
               s.js("""return document.querySelector('tr[data-name="testuser"] .col-remark')
                         .innerText.trim();""") == "—")
@@ -977,12 +999,13 @@ def main():
         s.js("""document.querySelector('tr[data-name="zhangwei"] .link-btn[data-act="lock"]').click();""")
         time.sleep(0.45)
         check("[锁定] 安全管理员锁定 zhangwei",
-              s.js("""return !!document.querySelector('tr[data-name="zhangwei"] .badge-locked');""")
-              and s.js("""return document.querySelector('tr[data-name="zhangwei"] .online')
-                            .innerText.trim();""") == "离线")
+              s.js("""return !!document.querySelector('tr[data-name="zhangwei"] .badge-locked');"""))
         s.js("""document.querySelector('tr[data-name="zhangwei"] .link-btn[data-act="activate"]').click();""")
         time.sleep(0.45)
         s.click('#roleSeg button[data-role="admin"]')
+        check("[锁定] 系统管理员可查到该账户已离线",
+              s.js("""return document.querySelector('tr[data-name="zhangwei"] .online')
+                            .innerText.trim();""") == "离线")
         s.go("#/settings/session")
         check("[锁定] 锁定账户的 2 个在线会话被一并终止",
               s.js("return document.querySelectorAll('table.data tbody tr').length") == 5
@@ -2557,7 +2580,7 @@ def main():
         check("已归属其他用户组的账户标注「将迁入本组」",
               s.js("return document.querySelectorAll('#modalBody .badge-plain').length;") == 5
               and "将迁入本组" in s.js("return document.querySelector('#modalBody').innerText"))
-        check("已锁定（待激活）的账户可以加入用户组（OI-M04-004 结论）",
+        check("已锁定的账户可以加入用户组（OI-M04-004 结论）",
               s.js("""var r=Array.from(document.querySelectorAll('#modalBody .mini-table tbody tr'))
                         .filter(function(x){return x.innerText.indexOf('sunlei')>=0;})[0];
                       return r.innerText.indexOf('已锁定')>=0
@@ -3543,9 +3566,16 @@ def main():
         check("安全管理员视角无勾选列（没有删除能力）",
               s.js("return document.querySelectorAll('table.data .row-check, table.data .check-all').length") == 0
               and s.js("return !document.getElementById('btnBatchDelete')"))
-        check("安全管理员表头为 8 列（无勾选列）",
-              len(s.texts("table.data thead th")) == 8,
-              str(len(s.texts("table.data thead th"))))
+        check("安全管理员仅见四项账户字段及操作列",
+              s.texts("table.data thead th") == ["账户名", "状态", "用户组名称", "认证类型", "操作"]
+              and s.js("""return !document.querySelector(
+                'table.data tbody .col-email, table.data tbody .col-remark, table.data tbody .online, [data-act="view"]');"""))
+        s.js("""var search=document.getElementById('fq');
+                search.value='zhangwei@example.com';
+                search.dispatchEvent(new Event('input', {bubbles: true}));""")
+        check("安全管理员无法按邮箱检索账户",
+              s.js("""return document.querySelectorAll('table.data tbody tr[data-name]').length;""") == 0)
+        s.click("#btnFilterReset")
         sec_acts = s.js("""return Array.from(document.querySelectorAll(
                              'table.data tbody tr[data-name] .link-btn'))
                              .map(function(b){return b.innerText.trim();});""")
@@ -3597,14 +3627,14 @@ def main():
         check("切回系统管理员后恢复创建/导入按钮与三个操作",
               s.js("return !!document.getElementById('btnCreate') && !!document.getElementById('btnImport')")
               and len(s.js("""return Array.from(document.querySelectorAll(
-                             'table.data tbody tr[data-name="zhangwei"] .link-btn'));""")) == 3)
+                             'table.data tbody tr[data-name="zhangwei"] .row-actions .link-btn'));""")) == 3)
 
-        # ---------- 16. 用户菜单：基本信息 / 修改密码 ----------
-        print("\n[16] 用户菜单：基本信息 / 修改密码")
+        # ---------- 16. 内置账户用户菜单 ----------
+        print("\n[16] 内置账户用户菜单")
         s.js("document.getElementById('userBtn').click();"); time.sleep(0.35)
-        items = s.texts("#userMenu .user-menu-item")
-        check("菜单项顺序 = 基本信息 / 修改密码 / 退出登录",
-              items == ["基本信息", "修改密码", "退出登录"], str(items))
+        items = s.texts("#userMenu .user-menu-item:not([hidden])")
+        check("内置账户菜单只显示基本信息和退出登录",
+              items == ["基本信息", "退出登录"], str(items))
         s.click("#profileBtn"); time.sleep(0.4)
         check("「基本信息」弹出窗口", not s.js("return document.getElementById('infoMask').hidden"))
         keys = s.texts("#infoBody dt")
@@ -3618,20 +3648,9 @@ def main():
         s.click("#infoClose"); time.sleep(0.3)
         check("窗口可关闭", s.js("return document.getElementById('infoMask').hidden"))
 
-        s.js("document.getElementById('userBtn').click();"); time.sleep(0.35)
-        s.click("#selfPwdBtn"); time.sleep(0.45)
-        check("「修改密码」打开抽屉",
-              s.js("return document.getElementById('drawerTitle').innerText.trim()") == "修改密码")
-        check("修改密码字段 = 原密码 / 新密码 / 确认新密码",
-              s.js("""return Array.from(document.querySelectorAll('#drawerBody .f-label'))
-                        .map(function(e){return e.innerText.replace('*','').trim();});""")
-              == ["原密码", "新密码", "再次输入新密码"])
-        s.click("#drawerSubmit")
-        check("原密码为空时被拦截",
-              s.js("""return Array.from(document.querySelectorAll('#drawerBody .f-field.has-error .f-error'))
-                        .map(function(e){return e.innerText.trim();});""").count("请输入原密码") == 1)
-        s.shot("17-self-password.png")
-        s.click("#drawerCancel")
+        s.click("#selfPwdBtn")
+        check("内置账户无法触发个人改密抽屉",
+              s.js("return document.getElementById('drawer').hidden"))
 
         # ---------- 17. 安全策略（仅安全管理员，M15） ----------
         print("\n[17] 安全策略页（仅安全管理员可见）")
@@ -3684,8 +3703,8 @@ def main():
             };});""")
         expect = [
           ("系统最大账户限制", "0", "1024", "50"),
-          ("最短账户名长度", "1", "32", "1"),
-          ("最长账户名长度", "1", "64", "32"),
+          ("最短账户名长度", "1", "1", "1"),
+          ("最长账户名长度", "32", "64", "64"),
           ("连续登录/密码修改失败次数，超过即被锁定", "3", "5", "5"),
           ("登录失败周期", "3", "30", "5"),
           ("账户锁定时间", "10", "30", "10"),
@@ -3708,6 +3727,7 @@ def main():
         mismatch = [(e, g) for e, g in zip(expect, got) if tuple(e) != g]
         check("20 项的展示名 / 范围 / 默认值全部一致", not mismatch,
               str(mismatch[:3]) if mismatch else f"{len(got)} 项逐项核对通过")
+        check("用户名最短长度固定为 1", s.js("return document.getElementById('pol_minNameLen').readOnly;"))
         check("范围提示按「取值范围 x-y」展示",
               spec[0]["meta"] == "取值范围 0-1024", spec[0]["meta"])
         check("登录失败周期带说明文案",

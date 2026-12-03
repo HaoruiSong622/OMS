@@ -193,10 +193,16 @@ def main():
               f"bottom={s.box('.login-card')[3]:.0f}/{H}")
         s.js("var c=document.getElementById('captcha');c.value='ZZZZ';"
              "c.dispatchEvent(new Event('input',{bubbles:true}));" + SUBMIT); time.sleep(0.5)
-        check("验证码错误提示",
-              s.js("return document.getElementById('formMessage').innerText.trim()") == "验证码错误，请重新输入")
+        check("第三次认证失败触发演示账号临时锁定",
+              s.js("return document.getElementById('formMessage').innerText.trim()") == "暂时无法登录，请稍后重试")
         check("验证码错误后自动换图",
               s.js("return document.getElementById('captchaImg').innerHTML.length > 200"))
+        set_login(s, "admin", "Admin@123"); time.sleep(0.6)
+        check("锁定期间正确密码也不能登录",
+              s.js("return document.getElementById('formMessage').innerText.trim()") == "暂时无法登录，请稍后重试")
+        s.js("var now=Date.now(); Date.now=function(){return now+16000;};" + SUBMIT)
+        check("临时锁定到期后恢复认证，仍须填写验证码",
+              s.js("return document.getElementById('captchaError').innerText.trim()") == "请输入验证码")
         s.js("var c=document.getElementById('captcha');c.value='AB12';"
              "c.dispatchEvent(new Event('input',{bubbles:true}));"); time.sleep(0.3)
         s.shot("05-captcha.png")

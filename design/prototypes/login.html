@@ -709,7 +709,7 @@
   <div class="proto-panel" id="protoPanel" hidden>
     <h4 data-i18n="protoTitle">原型说明（仅演示用）</h4>
     <p><span data-i18n="protoDemo">演示账户：</span><code>admin / Admin@123</code></p>
-    <p data-i18n="protoTip1">连续 2 次认证失败后自动出现验证码；成功后失败计数归零。</p>
+    <p id="protoLockHint"></p>
     <label class="proto-row">
       <input type="checkbox" id="protoForceCaptcha" />
       <span data-i18n="protoForce">强制显示验证码</span>
@@ -752,12 +752,13 @@
       errPassword: '请输入密码',
       errCaptcha: '请输入验证码',
       errCredential: '用户名或密码错误，请重试',
+      errTryLater: '暂时无法登录，请稍后重试',
       errCaptchaWrong: '验证码错误，请重新输入',
       footer: '© 2026 ModelEngine · 保留所有权利',
       protoToggle: '原型说明',
       protoTitle: '原型说明（仅演示用）',
       protoDemo: '演示账户：',
-      protoTip1: '连续 2 次认证失败后自动出现验证码；成功后失败计数归零。',
+      protoTip1: '连续 {captcha} 次失败后显示验证码。演示账号连续 {lock} 次失败会锁定 {seconds} 秒，到期后可重新登录。',
       protoForce: '强制显示验证码',
       protoReset: '重置登录失败次数',
       protoFirstLogin: '本次为首次登录（先改密，再用新密码重新登录）',
@@ -802,12 +803,13 @@
       errPassword: 'Please enter your password',
       errCaptcha: 'Please enter the verification code',
       errCredential: 'Incorrect username or password. Please try again.',
+      errTryLater: 'Sign-in is temporarily unavailable. Please try again later.',
       errCaptchaWrong: 'Incorrect verification code. Please try again.',
       footer: '© 2026 ModelEngine · All rights reserved',
       protoToggle: 'Prototype notes',
       protoTitle: 'Prototype notes (demo only)',
       protoDemo: 'Demo account: ',
-      protoTip1: 'A CAPTCHA appears automatically after 2 failed sign-ins; the failure counter resets after a success.',
+      protoTip1: 'A CAPTCHA appears after {captcha} failed attempts. The demo account locks for {seconds} seconds after {lock} consecutive failures.',
       protoForce: 'Always show the CAPTCHA',
       protoReset: 'Reset failed sign-in count',
       protoFirstLogin: 'Simulate first sign-in (change password, then sign in again)',
@@ -841,6 +843,8 @@
   ==================================================== */
   var DEFAULT_LANG = 'zh-CN';
   var CAPTCHA_THRESHOLD = 2;
+  var DEMO_LOCK_THRESHOLD = 3;
+  var DEMO_LOCK_SECONDS = 15;
   var DEMO_ACCOUNT = { username: 'admin', password: 'Admin@123' };
   /* 原型内模拟口令变更：首次登录改密后，必须用新口令才能再次登录（FR-AUTH-006） */
   var demoPassword = DEMO_ACCOUNT.password;
@@ -865,6 +869,8 @@
   /* ===================== 运行时状态 ===================== */
   var lang = DEFAULT_LANG;
   var failCount = 0;          // 连续登录失败次数
+  var demoAccountFailures = 0;
+  var demoLockedUntil = 0;
   var captchaCode = '';       // 当前验证码答案（实际由后端校验）
   var fieldErrors = {};       // { username: 'errUsername', ... } 存 key，切语言时重渲染
   var message = null;         // { key:'errCredential', type:'error' }
@@ -889,6 +895,9 @@
 
     document.querySelectorAll('[data-i18n]').forEach(function (el) {
       el.textContent = t(el.getAttribute('data-i18n'));
+    });
+    $('protoLockHint').textContent = tf('protoTip1', {
+      captcha: CAPTCHA_THRESHOLD, lock: DEMO_LOCK_THRESHOLD, seconds: DEMO_LOCK_SECONDS
     });
     document.querySelectorAll('[data-i18n-ph]').forEach(function (el) {
       el.setAttribute('placeholder', t(el.getAttribute('data-i18n-ph')));
@@ -1066,16 +1075,44 @@
     }
   }
 
+  function demoAccountIsLocked() {
+    if (!demoLockedUntil) return false;
+    if (Date.now() < demoLockedUntil) return true;
+    demoLockedUntil = 0;
+    demoAccountFailures = 0;
+    return false;
+  }
+
+  function recordLoginFailure(username, errorKey) {
+    failCount++;
+    if (username === DEMO_ACCOUNT.username) {
+      demoAccountFailures++;
+      if (demoAccountFailures >= DEMO_LOCK_THRESHOLD) {
+        demoLockedUntil = Date.now() + DEMO_LOCK_SECONDS * 1000;
+        errorKey = 'errTryLater';
+      }
+    }
+    message = { key: errorKey, type: 'error' };
+  }
+
   form.addEventListener('submit', function (event) {
     event.preventDefault();
     if (submitting) return;
 
     message = null;
     fieldErrors = {};
+    var username = usernameInput.value.trim();
+    var password = passwordInput.value;
+
+    if (username === DEMO_ACCOUNT.username && demoAccountIsLocked()) {
+      message = { key: 'errTryLater', type: 'error' };
+      renderErrors();
+      return;
+    }
 
     // 1) 必填校验
-    if (!usernameInput.value.trim()) fieldErrors.username = 'errUsername';
-    if (!passwordInput.value) fieldErrors.password = 'errPassword';
+    if (!username) fieldErrors.username = 'errUsername';
+    if (!password) fieldErrors.password = 'errPassword';
     var captchaVisible = !captchaField.hidden;
     if (captchaVisible && !captchaInput.value.trim()) fieldErrors.captcha = 'errCaptcha';
     if (Object.keys(fieldErrors).length) {
@@ -1086,8 +1123,7 @@
 
     // 2) 验证码校验（先验证码、后密码，符合 FR-AUTH-005 主流程）
     if (captchaVisible && captchaInput.value.trim().toUpperCase() !== captchaCode) {
-      failCount++;
-      message = { key: 'errCaptchaWrong', type: 'error' };
+      recordLoginFailure(username, 'errCaptchaWrong');
       refreshCaptcha(true);
       syncCaptchaVisibility();
       renderErrors();
@@ -1098,12 +1134,12 @@
     // 3) 账户与密码认证（实际由后端按 M01 账户状态、M15 密码策略判定）
     setSubmitting(true);
     window.setTimeout(function () {
-      var ok = usernameInput.value.trim() === DEMO_ACCOUNT.username &&
-               passwordInput.value === demoPassword;
+      var ok = username === DEMO_ACCOUNT.username && password === demoPassword;
 
       if (ok) {
         // 登录成功：解除验证码强制要求并重置失败计数
         failCount = 0;
+        demoAccountFailures = 0;
         $('protoForceCaptcha').checked = false;
         captchaField.hidden = true;
         message = { key: 'success', type: 'success' };
@@ -1118,9 +1154,8 @@
           }
         }, 900);
       } else {
-        failCount++;
         // 统一话术，不暴露账户是否存在 / 是否被禁用
-        message = { key: 'errCredential', type: 'error' };
+        recordLoginFailure(username, 'errCredential');
         setSubmitting(false);
         syncCaptchaVisibility();
         // 验证码已生效时，任何一次失败都换一张，避免旧验证码被复用
@@ -1232,7 +1267,7 @@
 
   $('pwdForm').addEventListener('submit', function (event) {
     event.preventDefault();
-    if (pwdSubmitting) return;
+    if (pwdSubmitting || !pwdStepOn || pwdChangedDone) return;
     pwdMsg = null;
     pwdErrors = {};
     var p1 = $('newPwd').value, p2 = $('newPwd2').value;
@@ -1274,6 +1309,8 @@
   });
   $('protoReset').addEventListener('click', function () {
     failCount = 0;
+    demoAccountFailures = 0;
+    demoLockedUntil = 0;
     $('protoForceCaptcha').checked = false;
     captchaInput.value = '';
     clearError('captcha');

@@ -670,10 +670,10 @@
   .col-dur{ white-space:nowrap; color:var(--text-2); }
 
   /* ===================== 证书管理（M13） ===================== */
-  .cert-name{
+  .cert-name, .account-detail-link{
     height:auto; padding:0; font-size:13px; font-weight:600; color:var(--brand-600);
   }
-  .cert-name:hover{ background:transparent; text-decoration:underline; }
+  .cert-name:hover, .account-detail-link:hover{ background:transparent; text-decoration:underline; }
   /* 描述卡片：证书详情抽屉 / 系统备份页共用（标题 + 若干「字段-取值」行） */
   .des-card{
     margin-bottom:16px; border:1px solid var(--line); border-radius:var(--radius-lg);
@@ -1342,7 +1342,7 @@
               </svg>
               <span data-i18n="menuProfile">基本信息</span>
             </button>
-            <button type="button" class="user-menu-item" id="selfPwdBtn" role="menuitem">
+            <button type="button" class="user-menu-item" id="selfPwdBtn" role="menuitem" hidden>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
                    stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <rect x="4" y="10.5" width="16" height="10" rx="2.4"/>
@@ -1573,9 +1573,15 @@
       /* ---- 账户管理 ---- */
       accTitle: '账户管理',
       accSub: '管理 OMS 账户的基本资料、状态、用户组归属与认证方式',
+      accSecSub: '查询账户并办理激活或锁定',
       accCreate: '创建账户',
       accImport: '导入账户',
       accSearchPh: '搜索账户名 / 邮箱',
+      accNameSearchPh: '搜索账户名',
+      accDetailTitle: '账户详情',
+      accViewDetail: '查看账户 {name} 的详情',
+      accLastLogin: '最近登录时间',
+      accAllResourceGroups: '全部资源组（系统关联）',
       accStatus: '状态',
       accAuthType: '认证类型',
       accUserGroup: '用户组',
@@ -1588,15 +1594,21 @@
       delBatchTitle: '批量删除账户',
       delBatchBody: '确认删除选中的 {n} 个账户？删除后这些账户将无法登录，其在线会话会被终止，用户组归属被解除。',
       delBatchConfirm: '确认删除',
+      delBatchRejected: '整批删除已拒绝',
+      delRejected: '无法删除账户',
+      delKeepSelected: '已保留原有勾选。请取消勾选无法删除的账户后重试。',
+      delReasonDenied: '没有账户删除权限',
+      delReasonUnavailable: '账户已删除或已变更',
+      delReasonProtected: '受保护的管理员账号',
       toastBatchDeleted: '已删除 {n} 个账户（原型演示）',
       accEmpty: '无匹配账户',
       accFoot: '共 {total} 个账户，当前展示 {n} 个，其中内置账户 {b} 个',
-      accFootHint: '内置账户不可重置密码或删除',
+      accFootHint: '内置账户只读',
 
       colName: '账户名', colStatus: '状态', colGroup: '用户组名称', colAuth: '认证类型',
       colEmail: '邮箱', colRemark: '备注信息', colOnline: '在线状态', colOp: '操作',
 
-      stActive: '已激活', stLocked: '已锁定',
+      stActive: '已激活', stPending: '待激活', stLocked: '已锁定',
       authLocal: '本地认证', authSSO: '三方SSO认证',
       onOnline: '在线', onOffline: '离线',
       opEdit: '修改账户', opResetPwd: '重置密码', opDelete: '删除账户',
@@ -1620,11 +1632,12 @@
       fEmail: '邮箱', fGroup: '用户组', fRemark: '备注信息',
       phAccountName: '请输入账户名', phPassword: '请输入密码', phPassword2: '请再次输入密码',
       phCertKeyPwd: '请输入私钥密码',
-      phEmail: '请输入邮箱', phRemark: '选填',
+      phEmail: '请输入邮箱（选填）', phRemark: '选填',
       selGroupPh: '请选择用户组',
       resetFor: '正在为账户「{name}」重置密码',
       pwdHint: '需满足 M15 安全策略下发的密码复杂度与最小长度（原型按至少 8 位、含大小写/数字/符号中三类校验）',
       groupHint: '一个账户只能归属一个用户组（FR-RG-003）',
+      editGroupHint: '变更用户组后，该账户需要重新登录。',
 
       dropMain: '拖拽文件到此处或点击上传文件',
       dropSub: '支持 .xlsx / .csv，请使用标准导入模板；导入结果均为三方SSO认证的外部账号',
@@ -1641,7 +1654,7 @@
       delConfirm: '确认删除',
 
       errRequired: '此项为必填',
-      errName: '账户名需为 3-32 位字母、数字、点、下划线或短横线',
+      errName: '账户名只能包含字母、数字、下划线或点，末尾不能是点，长度不能超过账户策略上限',
       errNameDup: '账户名已存在',
       errEmail: '邮箱格式不正确',
       errPwdPolicy: '密码不满足复杂度要求：至少 8 位，且包含大小写字母、数字、特殊字符中的至少三类',
@@ -1673,8 +1686,8 @@
       navGroupUser: '用户管理组',
       opLock: '锁定',
       opActivate: '激活',
-      tipSecAdmin: '安全管理员不可创建、导入或删除账户，仅可锁定 / 激活本地普通账户；内置账户与三方SSO认证账户均不可锁定（FR-ACC-004 / FR-ACC-005）',
-      tipBuiltinNoLock: '内置账户不允许被锁定（FR-ACC-004）',
+      tipSecAdmin: '安全管理员可手动锁定符合条件的本地普通账户。内置管理员账号登录失败达到阈值时临时锁定，期满自动解锁',
+      tipBuiltinNoLock: '内置账户不可手动锁定。登录失败触发的临时锁定到期自动解除',
       tipBuiltinGroupFixed: '内置管理员账号固定在对应的用户组，不可换组或移出',
       tipSSONoLock: '三方SSO认证账户不允许被锁定',
       toastLocked: '账户「{name}」已锁定（原型演示）',
@@ -2500,9 +2513,15 @@
       /* ---- Accounts ---- */
       accTitle: 'Accounts',
       accSub: 'Manage OMS accounts: profile, status, user group and authentication type',
+      accSecSub: 'Find accounts to activate or lock',
       accCreate: 'Create Account',
       accImport: 'Import Accounts',
       accSearchPh: 'Search name / email',
+      accNameSearchPh: 'Search account name',
+      accDetailTitle: 'Account Details',
+      accViewDetail: 'View details for {name}',
+      accLastLogin: 'Last Sign-in',
+      accAllResourceGroups: 'All resource groups (system assigned)',
       accStatus: 'Status',
       accAuthType: 'Auth Type',
       accUserGroup: 'User Group',
@@ -2515,15 +2534,21 @@
       delBatchTitle: 'Delete accounts',
       delBatchBody: 'Delete the {n} selected accounts? They will no longer be able to sign in, their sessions are terminated and group membership removed.',
       delBatchConfirm: 'Delete',
+      delBatchRejected: 'Batch deletion rejected',
+      delRejected: 'Account could not be deleted',
+      delKeepSelected: 'Your selection is still in place. Uncheck the accounts that cannot be deleted and try again.',
+      delReasonDenied: 'No permission to delete accounts',
+      delReasonUnavailable: 'Account was deleted or changed',
+      delReasonProtected: 'Protected administrator account',
       toastBatchDeleted: '{n} accounts deleted (prototype)',
       accEmpty: 'No matching accounts',
       accFoot: '{total} accounts in total, {n} shown, {b} built-in',
-      accFootHint: 'Built-in accounts cannot be reset or deleted',
+      accFootHint: 'Built-in accounts are read-only',
 
       colName: 'Account', colStatus: 'Status', colGroup: 'User Group', colAuth: 'Auth Type',
       colEmail: 'Email', colRemark: 'Remark', colOnline: 'Online', colOp: 'Actions',
 
-      stActive: 'Active', stLocked: 'Locked',
+      stActive: 'Active', stPending: 'Pending activation', stLocked: 'Locked',
       authLocal: 'Local', authSSO: 'SSO',
       onOnline: 'Online', onOffline: 'Offline',
       opEdit: 'Edit', opResetPwd: 'Reset Pwd', opDelete: 'Delete',
@@ -2547,11 +2572,12 @@
       fEmail: 'Email', fGroup: 'User Group', fRemark: 'Remark',
       phAccountName: 'Enter the account name', phPassword: 'Enter the password',
       phPassword2: 'Enter the password again', phCertKeyPwd: 'Enter the private key password',
-      phEmail: 'Enter the email address', phRemark: 'Optional',
+      phEmail: 'Enter the email address (optional)', phRemark: 'Optional',
       selGroupPh: 'Select a user group',
       resetFor: 'Resetting the password for "{name}"',
       pwdHint: 'Must meet the password policy from M15 (prototype checks: 8+ chars, 3 of 4 character classes)',
       groupHint: 'An account belongs to exactly one user group (FR-RG-003)',
+      editGroupHint: 'Changing the user group requires this account to sign in again.',
 
       dropMain: 'Drag a file here or click to upload',
       dropSub: 'Supports .xlsx / .csv using the standard template; imported rows become third-party SSO accounts',
@@ -2568,7 +2594,7 @@
       delConfirm: 'Delete',
 
       errRequired: 'This field is required',
-      errName: 'Use 3-32 characters: letters, digits, dot, underscore or hyphen',
+      errName: 'Use letters, digits, underscores or dots within the account policy limit. Do not end with a dot.',
       errNameDup: 'This account name already exists',
       errEmail: 'Invalid email address',
       errPwdPolicy: 'Password too weak: 8+ characters with at least 3 of upper case, lower case, digit, symbol',
@@ -2600,8 +2626,8 @@
       navGroupUser: 'User Management',
       opLock: 'Lock',
       opActivate: 'Activate',
-      tipSecAdmin: 'A security administrator cannot create, import or delete accounts — only lock/activate local accounts; built-in and third-party SSO accounts cannot be locked (FR-ACC-004 / FR-ACC-005)',
-      tipBuiltinNoLock: 'Built-in accounts cannot be locked (FR-ACC-004)',
+      tipSecAdmin: 'Security administrators can manually lock eligible local accounts. Built-in accounts lock temporarily after repeated sign-in failures and unlock automatically.',
+      tipBuiltinNoLock: 'Built-in accounts cannot be locked manually. Temporary locks after failed sign-ins expire automatically.',
       tipBuiltinGroupFixed: 'Built-in administrator accounts cannot be moved or removed from their groups',
       tipSSONoLock: 'Third-party SSO accounts cannot be locked',
       toastLocked: 'Account "{name}" locked (prototype)',
@@ -3953,8 +3979,8 @@
   var POLICY = {
     account: [
       { id: 'maxAccounts',    key: 'polMaxAccounts',    type: 'int',  min: 0,  max: 1024, def: 50, unit: 'unitCount' },
-      { id: 'minNameLen',     key: 'polMinNameLen',     type: 'int',  min: 1,  max: 32,   def: 1,  unit: 'unitChars' },
-      { id: 'maxNameLen',     key: 'polMaxNameLen',     type: 'int',  min: 1,  max: 64,   def: 32, unit: 'unitChars' },
+      { id: 'minNameLen',     key: 'polMinNameLen',     type: 'int',  min: 1,  max: 1,    def: 1,  unit: 'unitChars', readonly: true },
+      { id: 'maxNameLen',     key: 'polMaxNameLen',     type: 'int',  min: 32, max: 64,   def: 64, unit: 'unitChars' },
       { id: 'failThreshold',  key: 'polFailThreshold',  type: 'int',  min: 3,  max: 5,    def: 5,  unit: 'unitTimes' },
       { id: 'failWindow',     key: 'polFailWindow',     type: 'int',  min: 3,  max: 30,   def: 5,  unit: 'unitMin',
         hint: 'polFailWindowHint' },
@@ -3990,6 +4016,8 @@
     });
   });
 
+  var accountNameMaxLength = polValues.maxNameLen;  // 开户使用已保存的策略，不读取未保存的表单值
+
   function fieldsOf(grp) { return POLICY[grp]; }
   function fieldById(id) {
     var all = POLICY.account.concat(POLICY.password, POLICY.session);
@@ -4012,6 +4040,7 @@
     } else {
       ctrl = '<input class="pol-input" type="number" inputmode="numeric" id="pol_' + f.id + '"' +
              ' min="' + f.min + '" max="' + f.max + '" value="' + polValues[f.id] + '"' +
+             (f.readonly ? ' readonly' : '') +
              (isFieldEnabled(f) ? '' : ' disabled') + ' />' +
              '<span class="pol-unit">' + (t(f.unit) || '') + '</span>';
     }
@@ -4057,6 +4086,7 @@
 
   function bindSecurityPage() {
     content.querySelectorAll('.pol-input').forEach(function (el) {
+      if (el.readOnly) return;
       el.addEventListener('input', function () {
         var id = el.id.replace('pol_', '');
         polValues[id] = el.value;
@@ -4079,6 +4109,7 @@
           polValues[f.id] = (f.type === 'bool') ? String(f.def) : f.def;
         });
       });
+      accountNameMaxLength = polValues.maxNameLen;
       renderSecurityPage();
       toast(t('toastSecReset'), 'ok');
     });
@@ -4089,7 +4120,7 @@
     var bad = null;
     ['account', 'password', 'session'].forEach(function (grp) {
       POLICY[grp].forEach(function (f) {
-        if (f.type !== 'int' || !isFieldEnabled(f)) return;
+        if (f.type !== 'int' || f.readonly || !isFieldEnabled(f)) return;
         var el = $('pol_' + f.id);
         var v = String(el.value).trim();
         var row = el.closest('.pol-row');
@@ -4101,7 +4132,7 @@
           return;
         }
         var n = Number(v);
-        if (n < f.min || n > f.max) {
+        if (n < f.min || n > f.max || (f.id === 'maxNameLen' && !Number.isInteger(n))) {
           row.classList.add('has-error');
           row.querySelector('.pol-meta').textContent = tf('polErrRange', { min: f.min, max: f.max });
           bad = bad || f;
@@ -4110,22 +4141,18 @@
         polValues[f.id] = n;
       });
     });
-    // 长度上下限关系
-    [['minNameLen', 'maxNameLen'], ['minPwdLen', 'maxPwdLen']].forEach(function (pair) {
-      if (Number(polValues[pair[0]]) > Number(polValues[pair[1]])) {
-        var row = content.querySelector('[data-field="' + pair[1] + '"]');
-        if (row) {
-          row.classList.add('has-error');
-          row.querySelector('.pol-meta').textContent = t('polErrLen');
-        }
-        bad = bad || fieldById(pair[1]);
-      }
-    });
+    if (Number(polValues.minPwdLen) > Number(polValues.maxPwdLen)) {
+      var passwordRow = content.querySelector('[data-field="maxPwdLen"]');
+      passwordRow.classList.add('has-error');
+      passwordRow.querySelector('.pol-meta').textContent = t('polErrLen');
+      bad = bad || fieldById('maxPwdLen');
+    }
     if (bad) {
       var first = content.querySelector('.pol-row.has-error');
       if (first) first.scrollIntoView({ block: 'center', behavior: 'smooth' });
       return;
     }
+    accountNameMaxLength = polValues.maxNameLen;
     toast(t('toastSecSaved'), 'ok');
   }
 
@@ -4199,9 +4226,9 @@
   }
 
   /* 账户列表。
-     builtin = 系统内置账户（admin / secadmin / secauditor）：隐藏「重置密码」「删除账户」
+     builtin = 系统内置账户（admin / secadmin / secauditor）：资料只读，登录失败可触发临时锁定
      auth    = local 本地认证 | sso 三方SSO认证
-     status  = active 已激活 | locked 已锁定
+     status  = active 已激活 | pending 待激活 | locked 已锁定
                新建账户即为锁定状态（即需求中的「待激活」，已并入锁定），
                须由安全管理员激活后方可登录（FR-ACC-002 / FR-ACC-005）
      备注    = 本地账号创建时为空值；仅外部账号（三方SSO认证）由导入写入
@@ -4229,7 +4256,7 @@
   ];
 
   var accFilter = { q: '', status: '', auth: '', group: '' };
-  var accSelected = {};                 // 已勾选的账户名（内置账户不可选）
+  var accSelected = Object.create(null);
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -4250,19 +4277,25 @@
   /* 重置密码是否可用：内置账户隐藏；外部账号（SSO）不在 OMS 侧存凭据，禁用（FR-ACC-006） */
   function canResetPwd(a) { return !a.builtin && a.auth !== 'sso'; }
 
-  /* 可被选中的账户（内置账户不可选） */
+  function accountStatusBadge(status) {
+    var badges = {
+      active: ['badge-active', 'stActive'],
+      pending: ['badge-warn', 'stPending'],
+      locked: ['badge-locked', 'stLocked']
+    };
+    var badge = badges[status];
+    return '<span class="badge ' + badge[0] + '">' + t(badge[1]) + '</span>';
+  }
+
   function selectedNames() {
-    return Object.keys(accSelected).filter(function (n) {
-      var a = findAccount(n);
-      return accSelected[n] && a && !a.builtin;
-    });
+    return Object.keys(accSelected);
   }
 
   function filteredAccounts() {
     var q = accFilter.q.trim().toLowerCase();
     return ACCOUNTS.filter(function (a) {
       if (q && a.name.toLowerCase().indexOf(q) === -1 &&
-          a.email.toLowerCase().indexOf(q) === -1) return false;
+          (isSecAdmin() || (a.email || '').toLowerCase().indexOf(q) === -1)) return false;
       if (accFilter.status && a.status !== accFilter.status) return false;
       if (accFilter.auth && a.auth !== accFilter.auth) return false;
       if (accFilter.group && a.group !== accFilter.group) return false;
@@ -4271,21 +4304,22 @@
   }
 
   /* ===================== 账户管理：页面 ===================== */
-  var ACC_COLUMNS = ['colName', 'colStatus', 'colGroup', 'colAuth',
-                     'colEmail', 'colRemark', 'colOnline', 'colOp'];
+  function accountColumns() {
+    var columns = ['colName', 'colStatus', 'colGroup', 'colAuth'];
+    if (!isSecAdmin()) columns.push('colEmail', 'colRemark', 'colOnline');
+    columns.push('colOp');
+    return columns;
+  }
 
   /* 勾选列仅在系统管理员视图出现（安全管理员没有删除能力） */
   function showCheckColumn() { return !isSecAdmin(); }
-  function accColSpan() { return ACC_COLUMNS.length + (showCheckColumn() ? 1 : 0); }
+  function accColSpan() { return accountColumns().length + (showCheckColumn() ? 1 : 0); }
 
   function accRowHTML(a) {
     /* 安全管理员视图：操作列只有「锁定 / 激活」，没有修改、重置密码、删除 */
     var actions;
     if (isSecAdmin()) {
-      /* 安全管理员只允许锁定本地普通账户：
-         ① admin / secadmin / secauditor 三个内置账户不允许锁定（FR-ACC-004）
-         ② 三方SSO认证账户不允许锁定
-         两者都不提供「锁定 / 激活」操作，用占位符保持表格对齐 */
+      /* 内置账户按登录策略自动锁定和恢复。外部账户由上游认证服务锁定。 */
       if (a.builtin || a.auth === 'sso') {
         actions = '<span class="cell-empty" title="' +
                   esc(t(a.builtin ? 'tipBuiltinNoLock' : 'tipSSONoLock')) + '">—</span>';
@@ -4298,10 +4332,12 @@
       return accRowShell(a, actions);
     }
 
-    var resetBtn;
     if (a.builtin) {
-      resetBtn = '';                                   // 内置账户：隐藏
-    } else if (canResetPwd(a)) {
+      return accRowShell(a, '<span class="cell-empty">—</span>');
+    }
+
+    var resetBtn;
+    if (canResetPwd(a)) {
       resetBtn = '<button type="button" class="link-btn" data-act="reset" data-name="' +
                  esc(a.name) + '">' + t('opResetPwd') + '</button>';
     } else {
@@ -4311,36 +4347,42 @@
     actions = '<button type="button" class="link-btn" data-act="edit" data-name="' + esc(a.name) + '">' +
                 t('opEdit') + '</button>' +
               resetBtn +
-              (a.builtin ? '' :
-                '<button type="button" class="link-btn is-danger" data-act="delete" data-name="' +
-                esc(a.name) + '">' + t('opDelete') + '</button>');
+              '<button type="button" class="link-btn is-danger" data-act="delete" data-name="' +
+              esc(a.name) + '">' + t('opDelete') + '</button>';
     return accRowShell(a, actions);
   }
 
-  /* 行骨架：两个角色视图共用同一套列 */
+  /* 安全管理员的操作简表只渲染四项账户字段。 */
   function accRowShell(a, actionsHTML) {
     var checkCell = showCheckColumn()
       ? '<td class="col-check">' +
           '<input type="checkbox" class="row-check" data-name="' + esc(a.name) + '"' +
-          (a.builtin ? ' disabled title="' + esc(t('tipBuiltinNoSelect')) + '"' : '') +
+          (a.builtin && !accSelected[a.name] ? ' disabled title="' + esc(t('tipBuiltinNoSelect')) + '"' : '') +
           (accSelected[a.name] ? ' checked' : '') + ' /></td>'
       : '';
+    var name = '<b>' + esc(a.name) + '</b>';
+    var extraCells = '';
+    if (!isSecAdmin()) {
+      name = '<button type="button" class="link-btn account-detail-link" data-act="view" data-name="' +
+        esc(a.name) + '" aria-label="' + esc(tf('accViewDetail', { name: a.name })) +
+        '">' + name + '</button>';
+      if (a.builtin) name += '<span class="badge badge-builtin">' + t('badgeBuiltin') + '</span>';
+      var remark = remarkOf(a);
+      extraCells = '<td class="col-email">' + (a.email ? esc(a.email) : '<span class="cell-empty">—</span>') + '</td>' +
+        '<td class="col-remark" title="' + esc(remark) + '"><span class="remark-text">' +
+          (remark ? esc(remark) : '<span class="cell-empty">—</span>') + '</span></td>' +
+        '<td><span class="online ' + (a.online ? 'is-on' : 'is-off') + '">' +
+          (a.online ? t('onOnline') : t('onOffline')) + '</span></td>';
+    }
     return '<tr data-name="' + esc(a.name) + '">' + checkCell +
-      '<td><span class="cell-name"><b>' + esc(a.name) + '</b>' +
-        (a.builtin ? '<span class="badge badge-builtin">' + t('badgeBuiltin') + '</span>' : '') +
-      '</span></td>' +
-      '<td><span class="badge ' + (a.status === 'active' ? 'badge-active' : 'badge-locked') + '">' +
-        (a.status === 'active' ? t('stActive') : t('stLocked')) + '</span></td>' +
+      '<td><span class="cell-name">' + name + '</span></td>' +
+      '<td>' + accountStatusBadge(a.status) + '</td>' +
       '<td class="col-group">' + (a.group
         ? esc(groupName(a.group))
         : '<span class="cell-empty" title="' + esc(t('tipNoGroup')) + '">—</span>') + '</td>' +
       '<td><span class="badge badge-plain">' +
         (a.auth === 'local' ? t('authLocal') : t('authSSO')) + '</span></td>' +
-      '<td class="col-email">' + esc(a.email) + '</td>' +
-      '<td class="col-remark" title="' + esc(remarkOf(a)) + '"><span class="remark-text">' +
-        (remarkOf(a) ? esc(remarkOf(a)) : '<span class="cell-empty">—</span>') + '</span></td>' +
-      '<td><span class="online ' + (a.online ? 'is-on' : 'is-off') + '">' +
-        (a.online ? t('onOnline') : t('onOffline')) + '</span></td>' +
+      extraCells +
       '<td><div class="row-actions">' + actionsHTML + '</div></td>' +
     '</tr>';
   }
@@ -4361,7 +4403,7 @@
       '<div class="page-head-row">' +
         '<div class="page-head">' +
           '<h1 class="page-title">' + t('accTitle') + '</h1>' +
-          '<p class="page-sub">' + t('accSub') + '</p>' +
+          '<p class="page-sub">' + t(isSecAdmin() ? 'accSecSub' : 'accSub') + '</p>' +
         '</div>' +
         '<div class="page-actions">' +
           (isSecAdmin() ? '' :
@@ -4375,11 +4417,13 @@
       '<div class="filter-bar">' +
         '<div class="filter-item">' +
           '<input class="input-sm input-search" id="fq" type="search" ' +
-                 'placeholder="' + esc(t('accSearchPh')) + '" value="' + esc(accFilter.q) + '" />' +
+                 'placeholder="' + esc(t(isSecAdmin() ? 'accNameSearchPh' : 'accSearchPh')) +
+                 '" value="' + esc(accFilter.q) + '" />' +
         '</div>' +
         '<div class="filter-item"><span>' + t('accStatus') + '</span>' +
           '<select class="input-sm" id="fstatus">' +
             filterOptions([{ v: 'active', label: t('stActive') },
+                           { v: 'pending', label: t('stPending') },
                            { v: 'locked', label: t('stLocked') }], accFilter.status, 'accAll') +
           '</select></div>' +
         '<div class="filter-item"><span>' + t('accAuthType') + '</span>' +
@@ -4410,7 +4454,7 @@
             ? '<th class="col-check"><input type="checkbox" class="check-all" id="checkAll" ' +
               'aria-label="' + esc(t('accSelectAll')) + '" /></th>'
             : '') +
-          ACC_COLUMNS.map(function (k) {
+          accountColumns().map(function (k) {
             return '<th>' + t(k) + '</th>';
           }).join('') + '</tr></thead>' +
           '<tbody>' +
@@ -4456,7 +4500,12 @@
     content.querySelectorAll('.row-check').forEach(function (cb) {
       cb.addEventListener('change', function () {
         var n = cb.getAttribute('data-name');
-        if (cb.checked) accSelected[n] = true; else delete accSelected[n];
+        var a = findAccount(n);
+        if (cb.checked && a) accSelected[n] = a; else delete accSelected[n];
+        if (!cb.checked && a && a.builtin) {
+          cb.disabled = true;
+          cb.title = t('tipBuiltinNoSelect');
+        }
         syncSelectionUI();
       });
     });
@@ -4469,7 +4518,7 @@
     all.addEventListener('change', function () {
       var selectable = filteredAccounts().filter(function (a) { return !a.builtin; });
       selectable.forEach(function (a) {
-        if (all.checked) accSelected[a.name] = true; else delete accSelected[a.name];
+        if (all.checked) accSelected[a.name] = a; else delete accSelected[a.name];
       });
       rerenderTableOnly();          // 重绘表体勾选态，并同步按钮/页脚
     });
@@ -4501,20 +4550,25 @@
     }
   }
 
-  /* 行内操作分发：admin 视图为 修改 / 重置密码 / 删除，secadmin 视图为 锁定 / 激活 */
+  /* 系统管理员可查看详情及维护账户，安全管理员办理锁定或激活。 */
   function bindRowActions() {
     bindRowChecks();
-    bindRowChecks();
-    content.querySelectorAll('.row-actions .link-btn[data-act]').forEach(function (b) {
+    content.querySelectorAll('.row-actions .link-btn[data-act], [data-act="view"]').forEach(function (b) {
       b.addEventListener('click', function () {
         var a = findAccount(b.getAttribute('data-name'));
         if (!a) return;
         var act = b.getAttribute('data-act');
-        if (act === 'edit') openDrawer('edit', a);
-        else if (act === 'reset') openDrawer('reset', a);
-        else if (act === 'delete') openDeleteModal(a);
-        else if ((act === 'lock' || act === 'activate') &&
-                 !a.builtin && a.auth !== 'sso') {
+        if (!isSecAdmin()) {
+          if (act === 'view') openDrawer('accdetail', a);
+          else if (a.builtin) return;
+          else if (act === 'edit') openDrawer('edit', a);
+          else if (act === 'reset') openDrawer('reset', a);
+          else if (act === 'delete') openDeleteModal(a);
+          return;
+        }
+        if (!a.builtin && a.auth !== 'sso' &&
+                 ((act === 'lock' && a.status === 'active') ||
+                  (act === 'activate' && (a.status === 'pending' || a.status === 'locked')))) {
           a.status = act === 'lock' ? 'locked' : 'active';
           if (act === 'lock') {
             a.online = false;                  // 锁定会终止该账户在线会话（FR-ACC-004）
@@ -4562,6 +4616,14 @@
   ];
 
   var sessSelected = {};                 // 已勾选的会话 id
+
+  /* 用初始演示会话补齐样例账户的最近登录时间，后续剔除会话时保留登录时间。 */
+  SESSIONS.forEach(function (session) {
+    var account = findAccount(session.name);
+    if (account && (!account.lastLogin || session.loginAt > account.lastLogin)) {
+      account.lastLogin = session.loginAt;
+    }
+  });
 
   var SESS_COLUMNS = ['sessColName', 'sessColIp', 'sessColGroup',
                       'sessColLogin', 'sessColOnline', 'sessColOp'];
@@ -4710,9 +4772,16 @@
     }
   }
 
-  /* 账户被锁定或删除时，其在线会话一并终止（FR-ACC-004） */
+  /* 锁定、重置密码、删除账户或变更用户组时终止其在线会话。 */
   function dropSessionsOf(names) {
     SESSIONS = SESSIONS.filter(function (s) { return names.indexOf(s.name) === -1; });
+  }
+
+  function setAccountGroup(account, groupId) {
+    if (account.builtin || account.group === groupId) return;
+    account.group = groupId;
+    account.online = false;
+    dropSessionsOf([account.name]);
   }
 
   var sessPending = [];                  // 待剔除的会话 id
@@ -6303,8 +6372,7 @@
       '</span></td>' +
       '<td><span class="badge badge-plain">' +
         (a.auth === 'local' ? t('authLocal') : t('authSSO')) + '</span></td>' +
-      '<td><span class="badge ' + (a.status === 'active' ? 'badge-active' : 'badge-locked') + '">' +
-        (a.status === 'active' ? t('stActive') : t('stLocked')) + '</span></td>' +
+      '<td>' + accountStatusBadge(a.status) + '</td>' +
       '<td class="col-act"><div class="row-actions">' +
         '<button type="button" class="link-btn is-danger" data-member-del="' + esc(a.name) + '"' +
           (a.builtin ? ' disabled title="' + esc(t('tipBuiltinGroupFixed')) + '"' : '') + '>' +
@@ -6340,8 +6408,7 @@
           '<td>' + (g ? esc(groupName(g.id)) + ' <span class="badge badge-plain">' +
                         t('memberWillMove') + '</span>'
                       : '<span class="cell-empty">' + t('acctNoGroup') + '</span>') + '</td>' +
-          '<td><span class="badge ' + (it.a.status === 'active' ? 'badge-active' : 'badge-locked') +
-            '">' + (it.a.status === 'active' ? t('stActive') : t('stLocked')) + '</span></td></tr>';
+          '<td>' + accountStatusBadge(it.a.status) + '</td></tr>';
       }).join('') + '</tbody></table>';
     openConfirmModal({
       title: t('addMemberTitle'),
@@ -6357,7 +6424,7 @@
         var names = pickedKeys();
         names.forEach(function (n) {
           var a = findAccount(n);
-          if (a && !a.builtin) a.group = gid;  // 普通账号迁入时自动解除原用户组归属
+          if (a) setAccountGroup(a, gid);
         });
         renderDrawer();
         toast(tf('toastMemberAdded', { n: names.length }), 'ok');
@@ -6494,7 +6561,7 @@
       danger: true,
       onConfirm: function () {
         // 成员归属解除（不删除账户）、角色绑定与资源组关联一并解除
-        members.forEach(function (a) { a.group = ''; });
+        membersOfGroup(gid).forEach(function (a) { setAccountGroup(a, ''); });
         delete GROUP_ROLES[gid];
         RESOURCE_GROUPS.forEach(function (rg) {
           var i = rg.grants.indexOf(gid);
@@ -7355,6 +7422,7 @@
   var drawerState = blankDrawerState();
 
   var DRAWER_CFG = {
+    accdetail: { title: 'accDetailTitle', submit: 'btnClose', readonly: true, wide: true },
     create: { title: 'drCreateTitle', sub: 'drCreateSub', submit: 'btnCreate', note: 'drCreateNote' },
     edit:   { title: 'drEditTitle',   sub: 'drEditSub',   submit: 'btnSave',   note: '' },
     reset:  { title: 'drResetTitle',  sub: 'drResetSub',  submit: 'btnResetOk', note: 'drResetNote' },
@@ -7410,6 +7478,9 @@
   };
 
   function openDrawer(mode, account, seed) {
+    if (mode === 'edit' && (isSecAdmin() || !allowed('account') || !account || account.builtin)) return;
+    if (mode === 'reset' && (isSecAdmin() || !account || !canResetPwd(account))) return;
+    if (mode === 'selfpwd' && findAccount(state.role).builtin) return;
     drawerState = blankDrawerState();
     drawerState.mode = mode;
     drawerState.account = account || null;
@@ -7466,25 +7537,47 @@
       }).join('');
   }
 
+  function accountDetailHTML(account) {
+    var group = groupOf(account.group);
+    var resourceGroups = group && group.builtin
+      ? t('accAllResourceGroups')
+      : joinNames(resGroupNamesOfUserGroup(account.group));
+    var statusKeys = { active: 'stActive', pending: 'stPending', locked: 'stLocked' };
+    var fields = [
+      ['colName', account.name],
+      ['colStatus', t(statusKeys[account.status])],
+      ['colAuth', t(account.auth === 'local' ? 'authLocal' : 'authSSO')],
+      ['colGroup', groupName(account.group)],
+      ['ugColRoles', joinNames(roleNamesOfGroup(account.group))],
+      ['ugColResGroups', resourceGroups],
+      ['accLastLogin', account.lastLogin],
+      ['colEmail', account.email],
+      ['colRemark', remarkOf(account)]
+    ];
+    return '<dl class="des-card labels-wide">' + fields.map(function (field) {
+      return '<div class="des-row"><dt>' + t(field[0]) + '</dt><dd>' +
+        esc(field[1] || '—') + '</dd></div>';
+    }).join('') + '</dl>';
+  }
+
   function drawerBodyHTML() {
     var a = drawerState.account;
+    if (drawerState.mode === 'accdetail') return isSecAdmin() ? '' : accountDetailHTML(a);
     if (drawerState.mode === 'create') {
       return fField('fName', 'fAccountName', { required: true, ph: t('phAccountName') }) +
              fField('fPwd', 'fPassword', { required: true, type: 'password',
                                            ph: t('phPassword'), hint: 'pwdHint' }) +
              fField('fPwd2', 'fPassword2', { required: true, type: 'password', ph: t('phPassword2') }) +
-             fField('fEmail', 'fEmail', { required: true, ph: t('phEmail') }) +
+             fField('fEmail', 'fEmail', { ph: t('phEmail') }) +
              fField('fGroup', 'fGroup', { required: true, type: 'select',
                                           options: groupOptions(''), hint: 'groupHint' });
     }
     if (drawerState.mode === 'edit') {
       // 备注不由人工维护：本地账号为空值，仅外部账号导入时写入
       return fField('fName', 'fAccountName', { readonly: true, value: a.name }) +
-             fField('fEmail', 'fEmail', { required: true, ph: t('phEmail'), value: a.email }) +
-             (a.builtin
-               ? fField('fGroup', 'fGroup', { readonly: true, value: groupName(a.group), hint: 'tipBuiltinGroupFixed' })
-               : fField('fGroup', 'fGroup', { required: true, type: 'select',
-                                              options: groupOptions(a.group), hint: 'groupHint' }));
+             fField('fEmail', 'fEmail', { ph: t('phEmail'), value: a.email }) +
+             fField('fGroup', 'fGroup', { required: true, type: 'select',
+                                          options: groupOptions(a.group), hint: 'editGroupHint' });
     }
     if (drawerState.mode === 'rtlog') {
       var mode = drawerState.rtMode || 'preset';
@@ -8075,7 +8168,7 @@
     $('drawerNote').textContent = cfg.note ? t(cfg.note) : '';
     $('drawer').classList.toggle('is-wide', !!cfg.wide);
     $('drawerCancel').textContent = t('btnCancel');
-    $('drawerCancel').hidden = !!cfg.readonly;      // 只读抽屉（证书详情）只有一个「关闭」
+    $('drawerCancel').hidden = !!cfg.readonly;      // 只读抽屉只有一个「关闭」
     $('drawerSubmit').textContent = t(cfg.submit);
     $('drawerBody').innerHTML = drawerBodyHTML();
     bindDrawer();
@@ -8181,7 +8274,7 @@
           var name = b.getAttribute('data-member-del');
           var a = findAccount(name);
           if (!a || a.builtin) return;
-          a.group = '';                     // 移出用户组：该账户随即失去经该组获得的权限
+          setAccountGroup(a, '');
           renderDrawer();
           toast(tf('toastMemberRemoved', { name: name }), 'ok');
         });
@@ -8528,8 +8621,9 @@
     if (m === 'create') {
       var name = val('fName');
       if (!name) e.fName = 'errRequired';
-      else if (!/^[A-Za-z0-9._-]{3,32}$/.test(name)) e.fName = 'errName';
-      else if (findAccount(name)) e.fName = 'errNameDup';
+      else if (name.length > accountNameMaxLength || !/^[A-Za-z0-9_.]+$/.test(name) || name.endsWith('.')) {
+        e.fName = 'errName';
+      } else if (findAccount(name)) e.fName = 'errNameDup';
     }
     if (m === 'rtlog') {
       if ((drawerState.rtMode || 'preset') === 'preset') {
@@ -8554,9 +8648,8 @@
     }
     if (m === 'create' || m === 'edit') {
       var mail = val('fEmail');
-      if (!mail) e.fEmail = 'errRequired';
-      else if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(mail)) e.fEmail = 'errEmail';
-      if ((m === 'create' || !drawerState.account.builtin) && !val('fGroup')) e.fGroup = 'errRequired';
+      if (mail && !emailOk(mail)) e.fEmail = 'errEmail';
+      if (!groupOf(val('fGroup'))) e.fGroup = 'errRequired';
     }
     if (m === 'import') {
       if (!drawerState.file) { toast(t('errNoFile'), 'info'); return false; }
@@ -8715,6 +8808,9 @@
 
   function submitDrawer() {
     var m = drawerState.mode, a = drawerState.account;
+    if (m === 'edit' && (isSecAdmin() || !allowed('account') || !a || a.builtin || findAccount(a.name) !== a)) return;
+    if (m === 'reset' && (isSecAdmin() || !a || !canResetPwd(a))) return;
+    if (m === 'selfpwd' && findAccount(state.role).builtin) return;
 
     /* 只读抽屉（证书详情 / 成员管理 / 权限配置 / 资源清单 / 授权情况）：
        底部主按钮就是「关闭」，不参与表单校验，点击即关闭抽屉 */
@@ -8948,7 +9044,7 @@
     if (m === 'create') {
       ACCOUNTS.push({
         name: val('fName'), builtin: false,
-        status: 'locked',                       // 新建即锁定，须由安全管理员激活（FR-ACC-005）
+        status: 'pending',                      // 须由安全管理员激活（FR-ACC-005）
         group: val('fGroup'), auth: 'local', email: val('fEmail'), online: false,
         remark: { zh: '', en: '' }              // 本地账号备注为空值
       });
@@ -8958,12 +9054,16 @@
     }
     if (m === 'edit') {
       a.email = val('fEmail');
-      if (!a.builtin) a.group = val('fGroup');
+      setAccountGroup(a, val('fGroup'));
       closeDrawer(); renderAccountPage(); toast(t('toastSaved'), 'ok');
       return;
     }
     if (m === 'reset') {
-      closeDrawer(); toast(tf('toastReset', { name: a.name }), 'ok');
+      dropSessionsOf([a.name]);
+      a.online = false;
+      closeDrawer();
+      renderAccountPage();
+      toast(tf('toastReset', { name: a.name }), 'ok');
       return;
     }
     if (m === 'rtlog') {
@@ -8998,21 +9098,19 @@
   }
 
   /* ===================== 删除确认弹窗 ===================== */
-  var pendingDelete = null;
   function openDeleteModal(a) {
-    pendingDelete = a;
     openConfirmModal({
       title: t('delTitle'),
       bodyHTML: '<p>' + tf('delBody', { name: esc(a.name) }) + '</p>' +
                 '<ul><li>' + t('delKeepLog') + '</li>' +
                 '<li>' + t('delKeepId') + '</li></ul>',
       confirmText: t('delConfirm'),
-      danger: true
+      danger: true,
+      onConfirm: function () { deleteAccounts([{ name: a.name, account: a }], false); }
     });
   }
   function closeModal() {
     $('modalMask').hidden = true;
-    pendingDelete = null;
     modalAction = null;
     modalGuard = null;
   }
@@ -9041,11 +9139,10 @@
   }
 
   /* 批量删除确认（仅系统管理员视图提供入口） */
-  var pendingBatch = null;
   function openBatchDeleteModal() {
     var names = selectedNames();
     if (!names.length) return;
-    pendingBatch = names;
+    var targets = names.map(function (name) { return { name: name, account: accSelected[name] }; });
     openConfirmModal({
       title: t('delBatchTitle'),
       bodyHTML: '<p>' + tf('delBatchBody', { n: names.length }) + '</p>' +
@@ -9053,8 +9150,42 @@
                 '<ul><li>' + t('delKeepLog') + '</li>' +
                 '<li>' + t('delKeepId') + '</li></ul>',
       confirmText: t('delBatchConfirm'),
-      danger: true
+      danger: true,
+      onConfirm: function () { deleteAccounts(targets, true); }
     });
+  }
+
+  function accountDeleteBlockReason(target) {
+    if (isSecAdmin() || !allowed('account')) return 'delReasonDenied';
+    var a = findAccount(target.name);
+    if (!a || a !== target.account) return 'delReasonUnavailable';
+    if (a.builtin || a.name === state.role) return 'delReasonProtected';
+    return '';
+  }
+
+  function deleteAccounts(targets, batch) {
+    var rejected = [];
+    targets.forEach(function (target) {
+      var reason = accountDeleteBlockReason(target);
+      if (reason) rejected.push('<li>' + esc(target.name) + ' · ' + esc(t(reason)) + '</li>');
+    });
+    if (rejected.length) {
+      openConfirmModal({
+        title: t(batch ? 'delBatchRejected' : 'delRejected'),
+        bodyHTML: (batch ? '<p>' + t('delKeepSelected') + '</p>' : '') +
+                  '<ul>' + rejected.join('') + '</ul>',
+        confirmText: t('btnGotIt'),
+        hideCancel: true
+      });
+      return;
+    }
+
+    var names = targets.map(function (target) { return target.name; });
+    ACCOUNTS = ACCOUNTS.filter(function (account) { return names.indexOf(account.name) === -1; });
+    dropSessionsOf(names);
+    names.forEach(function (name) { delete accSelected[name]; });
+    renderAccountPage();
+    toast(batch ? tf('toastBatchDeleted', { n: names.length }) : tf('toastDeleted', { name: names[0] }), 'ok');
   }
 
   /* ===================== 基本信息弹窗 ===================== */
@@ -9825,36 +9956,10 @@
     if (e.target === $('modalMask')) closeModal();
   });
   $('modalConfirm').addEventListener('click', function () {
-    if (modalAction && !pendingBatch && !pendingDelete) {
-      if (modalGuard && modalGuard() === false) return;
-      var fn = modalAction;
-      closeModal();
-      fn();
-      return;
-    }
-    if (pendingBatch) {
-      var n = pendingBatch.length;
-      pendingBatch.slice().forEach(function (name) {
-        var a = findAccount(name);
-        if (a && !a.builtin) {
-          ACCOUNTS.splice(ACCOUNTS.indexOf(a), 1);
-          delete accSelected[name];
-        }
-      });
-      dropSessionsOf(pendingBatch);      // 账户被删除后其在线会话一并终止（FR-ACC-004）
-      pendingBatch = null;
-      closeModal();
-      renderAccountPage();
-      toast(tf('toastBatchDeleted', { n: n }), 'ok');
-      return;
-    }
-    if (!pendingDelete) return;
-    var name = pendingDelete.name;
-    ACCOUNTS.splice(ACCOUNTS.indexOf(pendingDelete), 1);
-    dropSessionsOf([name]);              // 账户被删除后其在线会话一并终止（FR-ACC-004）
+    if (modalGuard && modalGuard() === false) return;
+    var action = modalAction;
     closeModal();
-    renderAccountPage();
-    toast(tf('toastDeleted', { name: name }), 'ok');
+    if (action) action();
   });
   // 退出登录：按 FR-AUTH-007 终止本地会话，返回登录页
   $('logoutBtn').addEventListener('click', function () {
@@ -9899,7 +10004,14 @@
 
   document.querySelectorAll('#roleSeg button').forEach(function (b) {
     b.addEventListener('click', function () {
-      state.role = b.getAttribute('data-role');
+      var role = b.getAttribute('data-role');
+      if (state.role !== role) {
+        accFilter.q = '';
+        accSelected = Object.create(null);
+        closeDrawer();
+        $('drawerBody').replaceChildren();
+      }
+      state.role = role;
       document.querySelectorAll('#roleSeg button').forEach(function (x) {
         x.classList.toggle('is-on', x === b);
       });
