@@ -3,7 +3,7 @@
 | 项目 | 内容 |
 | --- | --- |
 | 文档编号 | OMS-MC-001 |
-| 版本 | V0.22（增量编写中） |
+| 版本 | V0.24（增量编写中） |
 | 编写日期 | 2026-11-17 |
 | 读者 | 架构评审人、OMS 研发、旧底座团队、运维与安全 |
 | 上游依据 | `design/多集群关键点识别.md`（旧底座输入，K1–K14 / Q1–Q10）；`design/OMS-总体设计-精炼版.md`（OMS-HLD-001，V1.33）；`design/OMS-HLD-001A-附录册.md`（V1.16） |
@@ -333,7 +333,7 @@ N=1 时，管理集群同时注册为业务集群（`is_workload_cluster=true`�
 | Queue | OMS / Volcano | CR，不是进程 | 每 (组,集群) 一个；agent apply，Volcano 消费 | 由 agent 管理 |
 
 - **oms-agent** 是 Deployment，不是 DaemonSet：它只跟 apiserver 打交道，不处理节点本地数据。每集群一套，副本数与选主按 HLD-001 7.x。它执行 OMS 下发的白名单动作（Queue、配置、证书），上报队列 / 健康 / 审计；本地有缓冲，管理集群失联时先攒着。agent 不跑业务逻辑，也不做业务消息总线；它是 OMS 的唯一跨集群通道，业务模块自己的控制面调用不经过它。
-- **执行套件**每集群一套，由所有资源组共享；不按模块复制，也不按资源组复制。controller-manager 管 CR 与状态，ai-executor 执行，xpu-info 上报加速器信息；controller-manager 还会调用管理集群的业务管理服务（业务管理 API，控制面），见 1.2.2。旧底座当前就是一个集群一套，多集群只是把它按集群复制。
+- **执行套件**每集群一套，由所有资源组共享；不按模块复制，也不按资源组复制。controller-manager 管 CR 与状态，ai-executor 执行，xpu-info 上报加速器信息；controller-manager 还会调用管理集群的业务管理服务（业务管理 API，控制面），见 1.2.2。执行套件由管理员按集群用 Helm / 清单安装，OMS 不负责安装，也不下发安装任务；安装可以先于集群注册，注册后 OMS 才向该 agent 同步队列。旧底座当前就是一个集群一套，多集群只是把它按集群复制。
 - **Volcano** 是集群基础组件，OMS 不发布它；OMS 只管理 Queue CR。Volcano 的调度器 / 控制器副本与 HA 归 HLD-001 7.x，不在 1.3 定。
 - **数据面入口**每集群一套，Envoy 是业务数据入口，me-filter 挂在 Envoy 上；它不是执行套件的一部分。数据面不校验 OMS 的集群租约；如果业务网关要鉴权，用业务自己的凭证体系。me-filter 先读本地业务 Redis，只有未命中或启动拉取才调管理集群业务管理服务的 Terrabase 接口。
 - **业务 Redis** 每业务集群一套（HA），是 me-filter 的本地缓存，不属于 OMS；只放可重建的密钥 / 策略缓存，丢了从 Terrabase 重建；不跨集群同步，不按资源组拆实例，用 key 前缀隔离。
@@ -457,9 +457,6 @@ flowchart LR
 
 （待定）
 
-
-（待定）
-
 ## 2. 设计前提与铁律
 
 - 2.1 多集群铁律 MC-R-01..10（待定）
@@ -523,6 +520,7 @@ flowchart LR
 | `description` | varchar(512) | 可选 |
 | `labels` | jsonb | 环境、地域、租户标签；不参与授权判定 |
 | `agent_endpoint` | varchar(255) | agent 对外地址，`https://<vip>:8443`；创建后不可变，换地址按重注册处理 |
+| `agent_installation_id` | uuid | agent 安装时生成；同一 OMS 内唯一；重装复用同一安装 Secret 时不变 |
 | `admin_state` | varchar(16) | 人为状态：`ACTIVE` / `DRAINING` / `DISABLED` |
 | `health` | varchar(16) | 最近的观测状态：`READY` / `DEGRADED` / `OFFLINE`；OMS 维护，管理员不可写 |
 | `apiserver_ready` | boolean | 最近一次心跳的 apiserver 自检结果 |
@@ -557,7 +555,7 @@ flowchart LR
 
 ##### 3.1.2.2 注册：join token + CSR
 
-注册是一次性的引导过程。管理员先在 OMS 建集群记录，拿到一个一次性 join token；agent 安装时用它完成首次身份交换，之后只走 mTLS，不再使用 token。
+注册是 agent 与 OMS 建立信任的引导过程，不是安装动作。agent 与执行套件可以由管理员用 Helm 或清单独立安装，安装不依赖 OMS 页面，也不要求先建集群记录；OMS 只负责建集群记录、签发 join token、接收注册。安装与取 token 的先后可以互换：先装后取 token，或先取 token 再装；安装本身不需要 join token，token 只在注册时用。agent 在未注册前处于 `UNREGISTERED`，只提供本地健康检查，不创建队列、不接业务。
 
 ```mermaid
 sequenceDiagram
@@ -566,17 +564,20 @@ sequenceDiagram
   participant O as OMS
   participant G as oms-agent
   participant K as apiserver
+  A->>G: 安装 agent / 执行套件（可先于 OMS；生成 installation_id）
   A->>O: POST /oms/v1/clusters {name, labels}
   O-->>A: cluster_id + join_token（仅返回一次）
-  A->>G: Helm 安装（omsEndpoint, clusterId, joinToken, advertiseAddress）
+  A->>G: 配置 omsEndpoint / clusterId / joinToken（Helm upgrade 或 oms-agent register）
   G->>G: 生成密钥对 + CSR
-  G->>O: POST /oms/v1/clusters/{id}/register {token, csr, endpoint}
-  O->>O: 校验 token / CSR / endpoint，用 oms-cluster-ca 签 50 年证书
+  G->>O: POST /oms/v1/clusters/{id}/register {token, csr, endpoint, installationId, omsIssuer, boundAt, businessBound}
+  O->>O: 校验 token / CSR / endpoint / 单管理绑定（3.1.2.8），用 oms-cluster-ca 签 50 年证书
   O-->>G: 证书链 + oms-cluster-ca + 心跳间隔
-  G->>K: 创建 SA / RBAC 等集群侧对象，确认 Queue CRD 已安装
+  G->>K: 确认 SA / RBAC / Queue CRD（安装时已由管理员创建）
   G->>O: 首次心跳（mTLS）
   O-->>A: health=READY，cluster_state=READY
 ```
+
+若先建记录再安装，则第 1 步与第 2 步互换；安装时也可以直接带 `clusterId` / `joinToken`，装完再注册。OMS 不代装 agent，也不代装执行套件，也没有“安装业务集群”的下发接口；安装是管理员或交付工具的动作。
 
 join token 规则：
 
@@ -598,6 +599,8 @@ CSR 要求：
 - SAN URI：`spiffe://oms/cluster/<cluster_id>`；SAN DNS/IP：`agent_endpoint` 的主机名与 IP。
 - EKU：`clientAuth` + `serverAuth`；agent 既作为 mTLS 客户端连 OMS，也作为服务端接受 OMS 的同步调用。
 - OMS 校验 CN/SAN 中的 `cluster_id` 与路径、token 绑定一致；不一致返回 400 `MC_CSR_INVALID`。
+
+注册请求还带 `installationId`、`omsIssuer`、`boundAt`、`businessBound`（来自 agent 的 `oms-management-binding`）；OMS 用它们复核是否曾绑定其他 OMS、是否为空，规则见 3.1.2.8。
 
 注册接口的幂等：
 
@@ -649,7 +652,7 @@ agent 每 30s 调一次心跳；心跳是 agent → OMS 的出站连接，只能
 | 事件 | 处理 |
 | --- | --- |
 | 首次注册 | 用 CSR 签 50 年证书；写 `cluster_credential`（序列号、SHA-256 指纹、签发/到期） |
-| agent 重装 | 生成新密钥 + 新 CSR；管理员重发 join token；旧凭证吊销，新凭证 `rotation_of` 指向旧凭证 |
+| agent 重装 | 同一 OMS、同一 `cluster_id` 的恢复：生成新密钥 + 新 CSR；管理员重发 join token；旧凭证吊销，新凭证 `rotation_of` 指向旧凭证。换 OMS 不是重装，按 3.1.2.8 先释放 |
 | 管理员吊销 | 置 `revoked_at`；agent gateway 在下一次 mTLS 握手拒绝；已有长连接设置最大存活 5 分钟 |
 | 集群删除 | 先吊销凭证，再软删除集群；审计保留 |
 | CA 泄露 | 轮换 `oms-cluster-ca` 并重注册全部集群；这是应急流程，不在 v1 自动化范围 |
@@ -668,7 +671,7 @@ agent gateway 的校验顺序：证书链 → SAN `cluster_id` → 序列号/指
 - **DRAINING**：停止新放置、新增绑定、新建队列；已有资源可以删除，已有租约可以续（否则 10 分钟后业务认证中断，迁不完）。迁空后按 3.1.1 删绑定、删队列。
 - **DISABLED**：停止新放置与新租约；保留 agent 通道，用于删队列、清理资源、导出审计。可直接转回 `ACTIVE`。
 - **吊销身份**：独立于 `admin_state` 的应急动作，`POST /oms/v1/clusters/{id}/revoke-credential`。吊销后 agent 无法握手，集群进入 `OFFLINE`；只能重新注册恢复。它用于密钥泄露，不用于日常下线。
-- **删除**：前置条件是 `DISABLED`、没有 `resource_group_cluster` 行、按模块查询没有该集群资源、没有未过期租约。顺序是：吊销凭证 → 软删除集群 → 保留审计与历史凭证；join token 立即删除。
+- **删除**：前置条件是 `DISABLED`、没有 `resource_group_cluster` 行、按模块查询没有该集群资源、没有未过期租约。顺序是：吊销凭证 → 通知 agent 退休绑定（3.1.2.8）→ 软删除集群 → 保留审计与历史凭证；join token 立即删除。退休失败时保留 `DISABLED`、不软删除，避免留下“OMS 已删、agent 仍绑定”的半状态。
 
 ##### 3.1.2.6 数据模型与接口
 
@@ -710,12 +713,14 @@ agent gateway 的校验顺序：证书链 → SAN `cluster_id` → 序列号/指
 | `POST` | `/oms/v1/clusters/{id}/register` | agent（join token） | 首次注册，返回证书链 |
 | `POST` | `/oms/v1/clusters/{id}/heartbeat` | agent（mTLS） | 30s 心跳 |
 | `GET` | `/oms-agent/v1/health` | OMS（mTLS） | 控制探测 |
+| `POST` | `/oms-agent/v1/binding` | OMS（mTLS） | 创建任一 `resource_group_cluster` 绑定时置 `business_bound=true`；非 NPU 资源也要标，否则换 OMS 时会被当成空集群 |
+| `POST` | `/oms-agent/v1/retire` | OMS（mTLS） | 旧 OMS 删除集群时退休绑定；agent 置 `RETIRED`，保留 `oms_issuer/bound_at`，不解除跨 OMS 限制 |
 
 权限：管理接口要求 `fn.cluster.manage` + `cluster_admin`；查看要求 `fn.cluster.view`。agent 的注册/心跳只认 join token 或 mTLS 身份，不走用户权限。
 
 ##### 3.1.2.7 审计与失败语义
 
-审计事件：`cluster.create`、`cluster.join_token.issue`、`cluster.register`、`cluster.credential.revoke`、`cluster.state.change`、`cluster.delete`。心跳失败只记指标，不逐条审计，避免噪声。
+审计事件：`cluster.create`、`cluster.join_token.issue`、`cluster.register`、`cluster.credential.revoke`、`cluster.state.change`、`cluster.retire`、`cluster.delete`。注册被单管理绑定或非空拒绝时记 `cluster.binding.reject`；心跳失败只记指标，不逐条审计，避免噪声。
 
 | 场景 | 表现 | 处理 |
 | --- | --- | --- |
@@ -727,6 +732,42 @@ agent gateway 的校验顺序：证书链 → SAN `cluster_id` → 序列号/指
 | 凭证被吊销 | 握手 401 `MC_CREDENTIAL_REVOKED` | agent 退避；管理员重发 token 重注册 |
 | 心跳时间倒退 | 旧心跳被忽略 | 依赖 NTP；不覆盖新状态 |
 | 集群名重复 | 409 `MC_CLUSTER_NAME_CONFLICT` | 换名或复用已有集群 |
+| agent 曾接入其他 OMS | 409 `MC_AGENT_ALREADY_BOUND` | 不支持换 OMS；只能重建集群（3.1.2.8） |
+| agent 从未接入但有托管对象 | 409 `MC_AGENT_NOT_EMPTY` | 先清空业务/修复绑定对象，再注册 |
+
+
+##### 3.1.2.8 单管理集群绑定：一次接入，终身绑定
+
+判断“这个业务集群是不是旧的”由业务集群自己完成，不由新 OMS 推断：agent 在集群内维护 `oms-system/oms-management-binding`，记录是否曾经成功注册过。只要曾经接入过一个 OMS，`bound_at` 就非空，`state` 从 `UNBOUND` 变为 `BOUND`，且不会回到 `UNBOUND`。此后无论业务是否清空、旧 OMS 是否删除记录，agent 都主动拒绝接入另一个 OMS；新 OMS 也拒绝签发证书。
+
+这比“空 agent”更强：空只是必要条件，不是充分条件。一个曾经接入 B、后来清空业务的集群仍是“旧集群”，不能接 C；换管理集群只能重建集群（本节末尾）。
+
+**agent 侧绑定对象**：`oms-system/oms-management-binding`（ConfigMap 或 CR，agent 是唯一写者）：
+
+| 字段 | 说明 |
+| --- | --- |
+| `installation_id` | 安装时生成，持久化在 agent 本地 Secret；全新安装生成新值 |
+| `oms_issuer` | 首次成功注册的 OMS issuer；写入后不再改 |
+| `cluster_id` | 最近一次绑定的集群 ID |
+| `state` | `UNBOUND` / `BOUND` / `RETIRED`；`RETIRED` 只表示旧 OMS 已删除记录，不解除跨 OMS 限制 |
+| `bound_at` | 首次成功注册时间；非空 = 曾经接入过 |
+| `retired_at` | 旧 OMS 删除记录的时间 |
+| `business_bound` | 是否承载过业务；信息用途，不参与“换 OMS”判断 |
+
+**注册判断（agent 先判，OMS 复核）**：
+
+1. `bound_at` 非空且目标 `oms_issuer` 与已记录不同：agent 直接拒绝，不生成 CSR；OMS 即使收到请求也返回 409 `MC_AGENT_ALREADY_BOUND`。
+2. `bound_at` 为空但集群内已有 `oms-rg-*` Queue 或 `oms/managed=true` 负载：上报 `businessBound=true`，OMS 返回 409 `MC_AGENT_NOT_EMPTY`；这是“绑定对象丢失但业务还在”的异常，先查清再重装。
+3. 目标 `oms_issuer` 与已记录相同：允许恢复注册（同一 OMS、同一或重建的 cluster record），按 3.1.2.4 走重注册/新证书；`state` 仍为 `BOUND`。
+4. `state=RETIRED` 且目标 `oms_issuer` 不同：拒绝；同 OMS 可以重新建记录后注册，但 agent 仍保留 `bound_at` 历史。
+
+**退休（retire）**：
+
+- 旧 OMS 删除集群记录时调 `POST /oms-agent/v1/retire`；agent 置 `state=RETIRED`、写 `retired_at`，保留 `oms_issuer` 与 `bound_at`。退休只表示“旧 OMS 不再管这个集群”，不表示“可以接新 OMS”。
+- 不提供“retire 到另一个 OMS”的路径。要换 OMS，只能重建集群：清空业务、卸载 agent、删除 `oms-management-binding`、重新安装（新 `installation_id`），再由新 OMS 注册；这是破坏性操作，必须停机并审计。
+- 旧 OMS 不可达时，管理员可 `oms-agent retire --confirm-empty` 完成本地收尾；它同样不解除跨 OMS 限制。
+
+**边界**：判断依据是集群内绑定对象；如果管理员主动删除它，agent 失去历史，新 OMS 无法识别。这是不支持的绕过路径，不能作为正常迁移手段。OMS 不做跨实例的全局注册表；A/B/C 之间不互信，也不共享数据库。能保证的是：只要绑定对象还在，agent 就主动拒绝；新 OMS 也会复核 `boundAt` / `omsIssuer`。
 
 
 ### 3.2 集群访问：凭证托管与短期租约
@@ -964,6 +1005,8 @@ sequenceDiagram
 3. **资源创建时在所属组的绑定中选一个集群**；占用 NPU 的资源还要求目标集群 `cluster_state=READY`，非 NPU 资源只要求绑定存在。选完即固定；一个集群可同时服务多个资源组。
 4. **换组只允许同集群**：资源当前 `cluster_id` 必须命中目标组的绑定；占用 NPU 的资源还要求目标集群 `cluster_state=READY`。源组绑定状态不影响迁出。否则返回 `MC_PLACEMENT_CONFLICT`（无绑定）或 `MC_CLUSTER_NOT_READY`（集群未就绪）。入边判定见 HLD-001 3.1.8（3.3.4 只写多集群增量）：source 已在目标组不阻断，其余阻断。
 5. **OMS 不持有资源行**：资源实例、`resource_group_id`、`cluster_id` 由业务模块记录；业务模块写入 `cluster_id` 前必须调 OMS 放置校验，OMS 只在删绑定、删组、换组时通过资源清单接口实时核对。OMS 不做资源级常驻巡检，避免复制第二份资源表。
+
+**绑定标记**：任何 `resource_group_cluster` 绑定创建（无论是否占 NPU）都同步调 agent 的 `POST /oms-agent/v1/binding`，把集群标记为 `business_bound=true`。非 NPU 资源（数据集、模型、配置）不建 Queue，如果只看 Queue，集群会被误判为空；该标记是绑定创建的一部分，agent 不可达时返回 `MC_AGENT_UNAVAILABLE`、不落绑定，避免“绑定已建、集群仍被当成空”的缺口。删除绑定不自动清零，只有按 3.1.2.8 释放时清零。
 
 **队列生命周期**（agent 接口见 3.1.1；只有占用 NPU 的资源受集群就绪约束）：
 
@@ -1326,3 +1369,5 @@ sequenceDiagram
 | V0.20 | 2026-12-02 | 多集群控制改同步：删除 `queue_state` 与命令队列 / 状态机，1.2.2 重画资源创建与队列下发两张同步时序图；3.1.1 队列改为同步 ensure/update/delete；3.3.3/3.3.5 改用 `cluster_state=READY` 与单作业容量做准入；第 5 章按同步失败语义简化；错误码 `MC_QUEUE_NOT_READY` → `MC_CLUSTER_NOT_READY`，新增 `MC_AGENT_UNAVAILABLE`；HLD V1.32 同步 |
 | V0.22 | 2026-12-02 | 写 3.1.2 集群注册、隔离与下线（join token + CSR、50 年 agent 证书、`oms-cluster-ca`、心跳 30/60/180s、`admin_state` + `health` 两字段）与 3.2 短期租约（JWT claims、两条签发路径、`credential_lease` 保留 180 天、撤销与失败语义）；明确 agent mTLS 身份例外，其余内部服务仍按 HLD-001 3.4 |
 | V0.21 | 2026-12-02 | 修正“状态上报不参与准入”的歧义：明确队列用量 observed 不参与准入，但集群健康 `cluster_state` 参与准入；集群心跳超时会使该集群退出新放置；第 5 章状态面原则同步修正 |
+| V0.23 | 2026-12-02 | 3.1.2 注册与安装解耦：agent / 执行套件可独立安装，join token 与安装顺序可互换，OMS 不代装；新增 3.1.2.8 单管理集群绑定与“空 agent”约束（`oms-management-binding`、`business_bound`、`POST /oms-agent/v1/retire`、`MC_AGENT_NOT_EMPTY`）；1.3.3 明确执行套件由管理员安装 |
+| V0.24 | 2026-12-02 | 按“业务集群自己判断是否旧集群”收紧：3.1.2.8 改为一次接入、终身绑定，`bound_at` 非空即拒绝其他 OMS（`MC_AGENT_ALREADY_BOUND`）；`retire` 只置 `RETIRED`，不解除限制；删除“释放后可接新 OMS”的路径，换 OMS 只能重建集群 |
